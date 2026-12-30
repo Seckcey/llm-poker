@@ -14,10 +14,10 @@ Two players, no-limit Texas Hold’em, play chips, and equal starting stacks dea
 
 The dealer is the only source of truth for cards and chips. Models choose a legal wager and a visible gesture through a fixed JSON interface. The table shows model gestures as avatar pose changes and animates the chip or card movement associated with each wager. Tells mode gives opponents the named gesture through the model interface. Poker mode sends the same wager history with gestures omitted.
 
-Use equal decision settings for both models and fixed-stack pairs. Rank by big blinds per 100 hands and show uncertainty and fault counts. A short demonstration is a playback test. Treat its ranking as provisional.
+Use the same prompt, decision deadline, legal wager menu, and fixed stacks for both models in a pair. Hosted models use their provider’s sampling defaults. Rank by big blinds per 100 hands and show uncertainty and fault counts. A short demonstration is a playback test. Treat its ranking as provisional.
 
-The app listens on port 3000 inside Docker, with 8west-lab publishing it to loopback port 14395. The player PC connects to the table over HTTPS and runs both models through a local Ollama process. The host does not run an inference worker.
+The app listens on port 3000 inside Docker, with 8west-lab publishing it to loopback port 14395. A paired connector on the player PC receives turns over HTTPS. It can call OpenAI, Anthropic, xAI, and Google directly using keys entered on the PC, or run models through local Ollama. The VM deals and scores matches.
 
 ## Verification
 
-Run `npm test` for hand settlement, private state, seat swapping, model response validation and the PC connection. Run `npm run build` for the browser bundle. Start Docker Compose, pair a PC with the two real model tags, complete a paired match, reopen a replay, and verify the web service from the VM.
+Run `npm test` for hand settlement, private state, seat swapping, model response validation, provider request contracts and the PC connection. Run `npm run build` for the browser bundle. Start Docker Compose, pair a PC with two models, complete a paired match, reopen a replay, and verify the web service from the VM.

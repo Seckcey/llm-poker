@@ -1,10 +1,24 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { BASELINE, decisionBody, fallback, legalChoices, parseAction, playBaseline } from './players.mjs';
+import { BASELINE, decisionBody, fallback, isLocalModelName, legalChoices, parseAction, playBaseline } from './players.mjs';
 
 const sha256 = (value) => createHash('sha256').update(value).digest();
 const equalSecret = (value, digest, pattern) =>
   typeof value === 'string' && pattern.test(value) && timingSafeEqual(sha256(value), digest);
+const providerLabels = Object.freeze({ openai: 'OpenAI', anthropic: 'Claude', xai: 'Grok', google: 'Gemini' });
+const providerId = /^[a-zA-Z0-9][\w.:-]{0,127}$/;
+const looksLikeApiKey = /^(sk-|xai-|AIza)[a-zA-Z0-9_-]+$/;
+
+export function validRunnerCatalog(catalog) {
+  return Array.isArray(catalog) && catalog.length > 0 && catalog.length <= 12 && catalog.every((entry) => {
+    if (!entry || typeof entry !== 'object' || Object.keys(entry).length !== 2) return false;
+    if (typeof entry.kind === 'string' && Object.hasOwn(providerLabels, entry.kind)) {
+      return typeof entry.model === 'string' && providerId.test(entry.model) && !looksLikeApiKey.test(entry.model);
+    }
+    return isLocalModelName(entry.id) && !looksLikeApiKey.test(entry.id) &&
+      typeof entry.digest === 'string' && /^[a-f0-9]{64}$/.test(entry.digest);
+  });
+}
 
 export class RunnerUnavailable extends Error {}
 
@@ -24,11 +38,18 @@ export class PcRunner {
 
   pair(code, catalog) {
     if (!this.invite || this.invite.expires <= this.now() ||
-        !equalSecret(code, this.invite.digest, /^[a-f0-9]{24}$/)) return null;
+        !equalSecret(code, this.invite.digest, /^[a-f0-9]{24}$/) || !validRunnerCatalog(catalog)) return null;
     const models = this.modelNames.flatMap((id) => {
       const item = catalog.find((model) => model.id === id);
       return item ? [{ id, label: id, kind: 'ollama', digest: item.digest }] : [];
     });
+    for (const { kind, model } of catalog) {
+      if (!Object.hasOwn(providerLabels, kind)) continue;
+      const id = kind + '@' + model;
+      if (!models.some((item) => item.id === id)) {
+        models.push({ id, model, label: providerLabels[kind] + ' · ' + model, kind, digest: null });
+      }
+    }
     if (!models.length) return null;
     const token = randomBytes(32).toString('hex');
     this.invite = null;
@@ -47,7 +68,8 @@ export class PcRunner {
 
   accepts(players) {
     return players.every((player) => player.kind === 'baseline' ||
-      this.models.some((model) => model.id === player.id && model.digest === player.digest));
+      this.models.some((model) => model.id === player.id && model.kind === player.kind &&
+        model.model === player.model && model.digest === player.digest));
   }
 
   authenticate(token) {

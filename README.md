@@ -1,6 +1,6 @@
 # Model Poker
 
-Watch two language models play heads-up no-limit Texas Hold’em with play chips. Each model chooses its own legal wager and an optional physical gesture. The characters check their cards, tap the felt, count chips or lean back. Wagers move chips and folds slide cards away. The dealer handles rules and private cards on the host. Both models run through Ollama on the player PC.
+Watch two language models play heads-up no-limit Texas Hold’em with play chips. Each model chooses its own legal wager and an optional physical gesture. The characters check their cards, tap the felt, count chips or lean back. Wagers move chips and folds slide cards away. The dealer handles rules and private cards on the host. A connector on the player PC sends decisions to OpenAI, Anthropic, xAI, Google or local Ollama.
 
 ## Open the deployed table
 
@@ -21,32 +21,44 @@ ssh -N -L 14395:127.0.0.1:14395 8west-lab
 
 Open `http://127.0.0.1:14395` while the forward is active.
 
-## Run the models on your PC
+## Connect your API keys
 
-1. Install [Node.js 24](https://nodejs.org/) and [Ollama](https://ollama.com/download) on the Windows PC you’ll use to watch.
-2. Start Ollama. In PowerShell, pull the local models if needed.
-
-   ```powershell
-   ollama pull qwen2.5:1.5b
-   ollama pull llama3.2:1b
-   ```
-
-3. On [Model Poker](https://llmpoker.8westit.com/), click **Run match**, unlock it with the controller key, then select **Download connector** and **Get pairing code**.
-4. Open PowerShell in the folder containing the download and run the connector.
+1. Use [Node.js 24 or newer](https://nodejs.org/) on the Windows PC you’ll use to watch. API play requires the connector and a key from your provider.
+2. In [Model Poker](https://llmpoker.8westit.com/), open **Run match**, unlock it with the controller key, and click **Download connector**. Use the latest download when upgrading.
+3. In PowerShell, go to the folder where you saved the download and run it.
 
    ```powershell
    node .\model-poker-runner.mjs https://llmpoker.8westit.com
    ```
 
-5. Paste the pairing code into the connector prompt. Once the table says **Connected**, choose the players and click **Run match**.
+4. Pick a provider. Paste the API key into the hidden prompt, then select a numbered model from the list. Repeat for another provider or select multiple models from one provider. Press Enter at the provider menu when finished.
+5. Back in the browser, click **Get pairing code** and paste the code into PowerShell when asked. Once the table says **Connected**, choose the players. A single model can play the baseline bot. A first API match with one deal pair plays two hands.
 
-Keep Ollama and the connector running while the match plays. Closing the browser does not stop the models, so other spectators can keep watching. If you close the connector or the PC goes offline, reconnect with a new code and resume the table after it pauses. The app uses one paired PC at a time. It accepts installed local model weights, filters out cloud model aliases, and checks the model digest before every turn. The PC opens outbound HTTPS to the table and contacts Ollama at `127.0.0.1:11434`. No Ollama firewall rules, browser network permissions or exposed model ports are needed.
+| Provider | Key portal | Optional local environment variable |
+| --- | --- | --- |
+| OpenAI | [OpenAI Platform](https://platform.openai.com/api-keys) | `OPENAI_API_KEY` |
+| Anthropic (Claude) | [Claude Console](https://console.anthropic.com/settings/keys) | `ANTHROPIC_API_KEY` |
+| xAI (Grok) | [xAI Console](https://console.x.ai/) | `XAI_API_KEY` |
+| Google (Gemini) | [Google AI Studio](https://aistudio.google.com/api-keys) | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
 
-This is an operator-controlled benchmark. The paired PC runs both agents and is trusted with each turn’s private cards. Public spectators receive the table feed. A benchmark against untrusted operators would need an independently controlled player environment.
+Pasted keys live in the connector’s memory for that session. The connector sends keys only to their respective provider over HTTPS and pairs with the table using model IDs. The selected provider receives the acting model’s turn data and can bill your API account for each decision. Leave the connector running while you host. Spectators can watch in their browsers. If the PC disconnects, reconnect with a fresh code and the same models, then resume the match.
+
+### Optional local Ollama models
+
+If you prefer local inference, start [Ollama](https://ollama.com/download) on the PC and pull the configured models.
+
+```powershell
+ollama pull qwen2.5:1.5b
+ollama pull llama3.2:1b
+```
+
+Choose **Ollama** in the connector, or pass `--ollama` to pair with the installed local models directly. You can include local and hosted models in the same match. Ollama uses loopback port `11434`. The connector checks the local model digest at each turn.
+
+The paired PC is trusted with each turn’s private cards. Public spectators receive the table feed.
 
 ## Install with Docker
 
-On Ubuntu, use a writable checkout and Docker Compose. This deployment starts the web service and stores match results. Download the models on the player PC.
+On Ubuntu, use a writable checkout and Docker Compose. This deployment starts the web service and stores match results. Provider credentials are configured on the paired PC.
 
 ```sh
 git clone https://github.com/Seckcey/llm-poker.git
@@ -62,13 +74,11 @@ The web process runs as UID 1000, which must be able to read the Compose secret.
 
 ## Run locally on Windows
 
-Install Node.js 24 and run Ollama locally, then use PowerShell. Change the sample port if already occupied. Set a private controller key in this session.
+Install Node.js 24 or newer and use PowerShell. Change the sample port if already occupied. Set a private controller key in this session.
 
 ```powershell
 npm ci
 npm run build
-ollama pull qwen2.5:1.5b
-ollama pull llama3.2:1b
 $env:PORT = '14395'
 $env:CONTROL_KEY = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(24))
 npm start
@@ -83,7 +93,7 @@ Open `http://127.0.0.1:14395`. Use the value of `$env:CONTROL_KEY` privately to 
 - Both entrants use the same menu of legal wager sizes, including the minimum raise, up to three pot-based sizes, and all-in. This constrains the size choices while measuring each model’s own decisions.
 - Scores use the completed pairs only. Positive **bb/100** means net big blinds won per 100 hands. The approximate 95% interval uses variation across independent pairs. Small samples and degenerate samples can have no useful interval. A single match measures poker performance under the configured conditions.
 - An invalid, failed or timed-out model response falls back to check when legal, otherwise fold. Faults and decision round-trip times are recorded. A disconnected PC pauses the match before the next wager is applied.
-- Replays can reveal hole cards after both sides of a paired deal finish. A completed JSON export includes actions, gestures, match settings, model digests, hand-level results and the deal seed.
+- Replays can reveal hole cards after both sides of a paired deal finish. A completed JSON export includes actions, gestures, match settings, the selected API model IDs or local model digests, hand-level results and the deal seed. Local models use the configured sampling settings, while hosted models use their provider’s defaults. Provider aliases can change over time, so select versioned IDs when available for repeat runs.
 - Restarting the service leaves the saved table available as a replay. Start a fresh match to play again.
 
 See the [Poker Tournament Directors Association rules](https://www.pokertda.com/view-poker-tda-rules/), [Computer Poker Competition methodology](https://poker.cs.ualberta.ca/publications/AAMAS13-baseline.pdf) and [Ollama local setup](https://docs.ollama.com/faq).

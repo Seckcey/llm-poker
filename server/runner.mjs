@@ -34,8 +34,12 @@ export class MatchRunner {
     this.totals = blankTotals();
     this.providerStreak = [0, 0];
     this.seed = randomBytes(20).toString('hex');
+    const agents = players.filter(({ kind }) => kind !== 'baseline');
+    const hasHostedModel = agents.some(({ kind, model }) => kind !== 'ollama' && Boolean(model));
+    const hasLocalModel = agents.some(({ kind }) => kind === 'ollama');
+    const inference = hasHostedModel ? (hasLocalModel ? 'mixed' : 'provider-api') : 'local-pc';
     this.state = {
-      id: randomBytes(10).toString('hex'), players, mode, pairs, inference: 'local-pc',
+      id: randomBytes(10).toString('hex'), players, mode, pairs, inference,
       startedAt: new Date().toISOString(), hand: 0,
     };
     this.archiveOnly = false;
@@ -92,8 +96,12 @@ export class MatchRunner {
       summary: this.summary,
       settings: {
         smallBlind: SMALL_BLIND, bigBlind: BIG_BLIND, startingStack: STARTING_STACK,
-        promptVersion: PROMPT_VERSION, temperature: TEMPERATURE, decisionTimeoutMs: this.deadlineMs,
-        inference: 'local-pc', latency: 'controller round trip including local inference',
+        promptVersion: PROMPT_VERSION, decisionTimeoutMs: this.deadlineMs,
+        temperature: this.state.inference === 'local-pc' ? TEMPERATURE : null,
+        inference: this.state.inference,
+        ...(this.state.inference !== 'local-pc' ? { apiSampling: 'provider defaults' } : {}),
+        ...(this.state.inference === 'mixed' ? { ollamaTemperature: TEMPERATURE } : {}),
+        latency: 'table-to-connector round trip including model response',
         ...(this.status === 'complete' ? { deckSeed: this.seed } : {}),
       },
       events: this.events,

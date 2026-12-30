@@ -344,6 +344,7 @@ button, select {
 .match-dialog form button { justify-self: start; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .match-dialog label { display: grid; font-size: 14px; gap: 5px; min-width: 0; }
+.match-dialog select { min-width: 0; }
 .match-dialog input {
   width: 100%;
   background: #202b39;

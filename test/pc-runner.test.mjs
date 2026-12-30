@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { Dealer } from '../server/dealer.mjs';
-import { PcRunner, RunnerUnavailable } from '../server/pc-runner.mjs';
+import { PcRunner, RunnerUnavailable, validRunnerCatalog } from '../server/pc-runner.mjs';
 import { MatchRunner } from '../server/runner.mjs';
 
 const model = { id: 'test:1b', label: 'test:1b', kind: 'ollama', digest: 'a'.repeat(64) };
@@ -15,7 +15,8 @@ test('pairing is one-time, and private turn data requires the current runner tok
   const broker = new PcRunner({ modelNames: [model.id], decisionTimeoutMs: 1000 });
   const { code } = broker.issueCode();
   const catalog = [{ id: model.id, digest: model.digest },
-    { id: 'unconfigured:cloud', digest: 'b'.repeat(64) }];
+    { id: 'unconfigured:1b', digest: 'b'.repeat(64) }];
+  assert.equal(broker.pair(code, [{ id: 'unconfigured:cloud', digest: 'b'.repeat(64) }]), null);
   const { token } = broker.pair(code, catalog);
   assert.equal(broker.pair(code, catalog), null);
   assert.deepEqual(broker.models, [model]);
@@ -44,6 +45,27 @@ test('a new PC invalidates the previous session without permitting a digest chan
   assert.equal(broker.turn(old.token), null);
   assert.equal(broker.turn(current.token).job, null);
   await assert.rejects(broker.decide(model, view, 42), RunnerUnavailable);
+});
+
+test('a cloud-only PC can pair with distinct model IDs and the table accepts identity metadata only', async () => {
+  const broker = new PcRunner({ modelNames: [model.id], decisionTimeoutMs: 1000 });
+  const entries = [{ kind: 'openai', model: 'test-model' }, { kind: 'anthropic', model: 'test-model' }];
+  assert.equal(validRunnerCatalog(entries), true);
+  assert.equal(validRunnerCatalog([{ ...entries[0], key: 'fixture' }]), false);
+  assert.equal(validRunnerCatalog([{ kind: 'openai', model: 'sk-fixture' }]), false);
+  assert.equal(validRunnerCatalog([{ kind: ['openai'], model: 'test-model' }]), false);
+  assert.equal(validRunnerCatalog([{ kind: 'constructor', model: 'test-model' }]), false);
+  assert.equal(validRunnerCatalog([{ kind: 'google', model: 'models/test?key=fixture' }]), false);
+  assert.equal(validRunnerCatalog([{ id: model.id, digest: model.digest }]), true);
+  const { token, models } = broker.pair(broker.issueCode().code, entries);
+  assert.deepEqual(models.map(({ kind, model: name }) => [kind, name]),
+    [['openai', 'test-model'], ['anthropic', 'test-model']]);
+  assert.notEqual(models[0].id, models[1].id);
+  const decision = broker.decide(models[1], view, 9);
+  const { job } = broker.turn(token);
+  assert.deepEqual(job.model, models[1]);
+  assert.equal(broker.answer(token, { id: job.id, content: reply }), 'accepted');
+  assert.equal((await decision).gesture, 'tap');
 });
 
 test('bad output is a scored fallback, while an offline runner pauses the match without scoring a turn', async () => {

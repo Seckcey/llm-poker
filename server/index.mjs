@@ -4,8 +4,8 @@ import { once } from 'node:events';
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BASELINE, MAX_MODEL_OUTPUT, expectedModels, isLocalModelName } from './players.mjs';
-import { PcRunner } from './pc-runner.mjs';
+import { BASELINE, MAX_MODEL_OUTPUT, expectedModels } from './players.mjs';
+import { PcRunner, validRunnerCatalog } from './pc-runner.mjs';
 import { MatchRunner } from './runner.mjs';
 
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -147,7 +147,7 @@ async function control(req, res) {
         return json(res, 409, { error: 'Start a new match first.' });
       }
       if (!pc.accepts(runner.summary.players)) {
-        return json(res, 409, { error: 'Reconnect with the same installed model versions to continue this match.' });
+        return json(res, 409, { error: 'Reconnect with the same models to continue this match.' });
       }
       makeBackgroundMove(body.command === 'run');
     } else return json(res, 400, { error: 'Unknown table control.' });
@@ -164,11 +164,11 @@ async function pcRequest(req, res, path) {
   if (!controlDigest) return unauthorized();
   try {
     if (req.method === 'POST' && path === '/api/runner/pair') {
-      const { code, catalog } = await jsonBody(req);
-      const validCatalog = Array.isArray(catalog) && catalog.length > 0 && catalog.length <= 12 &&
-        catalog.every((model) => model && isLocalModelName(model.id) && typeof model.digest === 'string' &&
-          /^[a-f0-9]{64}$/.test(model.digest));
-      if (!validCatalog) return json(res, 400, { error: 'An installed local model is required.' });
+      const body = await jsonBody(req);
+      const { code, catalog } = body;
+      if (Object.keys(body).length !== 2 || !validRunnerCatalog(catalog)) {
+        return json(res, 400, { error: 'Pair with a code and a model list from the connector.' });
+      }
       if (controlBusy || runner.inFlight || runner.running) return json(res, 409, { error: 'Pause the match before pairing.' });
       const session = pc.pair(code, catalog);
       return session ? json(res, 201, session) : unauthorized();

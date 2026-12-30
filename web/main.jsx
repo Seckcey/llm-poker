@@ -111,7 +111,7 @@ function Benchmark({ summary, onExport }) {
   </section>;
 }
 
-function MatchPanel({ catalog, modelNames, pcOnline, onPair, onStart, authorized, onUnlock, onClose, busy, fault }) {
+function MatchPanel({ catalog, pcOnline, onPair, onStart, authorized, onUnlock, onClose, busy, fault }) {
   const [first, setFirst] = useState('');
   const [second, setSecond] = useState('');
   const [key, setKey] = useState('');
@@ -121,8 +121,9 @@ function MatchPanel({ catalog, modelNames, pcOnline, onPair, onStart, authorized
   const [copied, setCopied] = useState('');
   const dialog = useRef(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
-  const a = first || catalog[0]?.id || '';
-  const b = second || catalog[1]?.id || '';
+  const a = catalog.some((model) => model.id === first) ? first : catalog[0]?.id ?? '';
+  const b = catalog.some((model) => model.id === second) ? second : catalog.find((model) => model.id !== a)?.id ?? '';
+  const usesApi = catalog.some((model) => [a, b].includes(model.id) && model.model);
   return <dialog ref={dialog} onCancel={onClose} className="match-dialog">
     <div className="dialog-title"><h2>Set up a match</h2><button className="secondary small" onClick={onClose}>Close</button></div>
     {!authorized ? <form onSubmit={(e) => { e.preventDefault(); onUnlock(key); }}>
@@ -137,33 +138,33 @@ function MatchPanel({ catalog, modelNames, pcOnline, onPair, onStart, authorized
           <h3>Player PC</h3>
           <span className={pcOnline ? 'positive' : 'note'}>{pcOnline ? 'Connected' : 'Offline'}</span>
         </div>
-        <p className="note">Start Ollama and the Model Poker connector on the same PC you’re watching from.</p>
+        <p className="note">Choose OpenAI, Claude, Grok, Gemini, or local Ollama in the connector on your PC.</p>
         <div className="pc-buttons">
           <a href="/downloads/model-poker-runner.mjs" download>Download connector</a>
           <button className="secondary small" type="button" disabled={busy} onClick={async () => {
             const invitation = await onPair();
             if (invitation) { setPair(invitation); setCopied(''); }
-          }}>{pcOnline ? 'Pair a different PC' : 'Get pairing code'}</button>
+          }}>{pcOnline ? 'Get a new pairing code' : 'Get pairing code'}</button>
         </div>
-        {pair && <div className="pc-pairing">
-          <p className="note">In PowerShell, run this from your Downloads folder with Node.js installed.</p>
+        <div className="pc-pairing">
+          <p className="note">Run this in PowerShell from the download folder with Node.js 24 or newer. Enter API keys in the connector when prompted.</p>
           <pre><code>{'node .\\model-poker-runner.mjs ' + window.location.origin}</code></pre>
-          <p className="note">Paste this one-time code into PowerShell when asked. It expires in five minutes.</p>
-          <div className="pc-code">
-            <code>{pair.code}</code>
-            <button className="quiet small" type="button" onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(pair.code);
-                setCopied('Copied');
-              } catch {
-                setCopied('Select and copy the code.');
-              }
-            }}>Copy code</button>
-            <span className="note" role="status">{copied}</span>
-          </div>
-        </div>}
-        {modelNames.length > 0 && catalog.length < 3 &&
-          <p className="note">Configured models · {modelNames.join(', ')}</p>}
+          {pair && <>
+            <p className="note">Paste this code into the connector after choosing your models. The code expires in five minutes.</p>
+            <div className="pc-code">
+              <code>{pair.code}</code>
+              <button className="quiet small" type="button" onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(pair.code);
+                  setCopied('Copied');
+                } catch {
+                  setCopied('Select and copy the code.');
+                }
+              }}>Copy code</button>
+              <span className="note" role="status">{copied}</span>
+            </div>
+          </>}
+        </div>
       </section>
       <div className="form-grid">
         <label>First player<select value={a} onChange={(e) => setFirst(e.target.value)}>
@@ -178,6 +179,7 @@ function MatchPanel({ catalog, modelNames, pcOnline, onPair, onStart, authorized
         <label>Deal pairs<input type="number" min="1" max="50" required value={pairs} onChange={(e) => setPairs(e.target.value)} /></label>
       </div>
       <p className="note">Each deal is played in both seat assignments. In Poker + Tells, the models can observe each other’s gestures.</p>
+      {usesApi && <p className="note">API play sends each model its own cards and the public table state. Your providers may charge per decision.</p>}
       {pcOnline && catalog.length < 2 && <p className="note">Waiting for playable models.</p>}
       <button className="primary" disabled={!pcOnline || !a || !b || a === b || busy}>Run match</button>
     </form>}
@@ -189,7 +191,6 @@ function App() {
   const [current, setCurrent] = useState(blank);
   const [catalog, setCatalog] = useState([]);
   const [pcOnline, setPcOnline] = useState(false);
-  const [modelNames, setModelNames] = useState([]);
   const [archive, setArchive] = useState([]);
   const [selected, setSelected] = useState(null);
   const [saved, setSaved] = useState(null);
@@ -242,11 +243,10 @@ function App() {
       }
     }
     function updateCatalog() {
-      fetchJson('/api/models').then(({ models, pcOnline, configured }) => {
+      fetchJson('/api/models').then(({ models, pcOnline }) => {
         if (active) {
           setCatalog(models);
           setPcOnline(Boolean(pcOnline));
-          setModelNames(configured);
         }
       }).catch(() => { if (active) setPcOnline(false); });
     }
@@ -418,7 +418,7 @@ function App() {
         }} />
       </aside>
     </main>
-    {open && <MatchPanel catalog={catalog} modelNames={modelNames} pcOnline={pcOnline}
+    {open && <MatchPanel catalog={catalog} pcOnline={pcOnline}
       authorized={authorized} onUnlock={unlock} onPair={() => send('pair-code')}
       onStart={(a, b, mode, pairs) => send('start', { players: [a, b], mode, pairs, run: true })}
       onClose={() => setOpen(false)} busy={busy} fault={fault} />}
