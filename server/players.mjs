@@ -73,9 +73,11 @@ function baseline(view) {
   }
   const wager = legal.moves.find((move) => move === 'bet' || move === 'raise');
   if (wager && strong && opponentStreetBet < pot) {
-    const raiseTo = Math.min(legal.raise.maxTo,
-      Math.max(legal.raise.minTo, opponentStreetBet + Math.ceil(pot / 2)));
-    return { move: wager, raiseTo, gesture: 'count' };
+    const target = opponentStreetBet + Math.ceil(pot / 2);
+    const bets = [...legalChoices(view).values()].filter(({ move }) => move === wager);
+    const nearest = bets.reduce((best, bet) =>
+      Math.abs(bet.raiseTo - target) < Math.abs(best.raiseTo - target) ? bet : best);
+    return { ...nearest, gesture: 'count' };
   }
   if (legal.moves.includes('check')) return { move: 'check', raiseTo: 0, gesture: 'tap' };
   const reasonableCall = legal.toCall <= (playable ? Math.max(bigBlind, pot / 4) : bigBlind / 2);

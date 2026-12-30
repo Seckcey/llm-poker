@@ -53,7 +53,8 @@ function Table({ summary, event, revealed, live }) {
     </div>
     {[0, 1].map((seat) => {
       const player = summary?.players[assignment[seat]];
-      const active = table?.actor === seat && event?.kind !== 'finish';
+      const actor = live && event?.seq === summary?.lastEvent ? summary?.actor : table?.actor;
+      const active = actor === seat && event?.kind !== 'finish';
       const cards = revealed?.[seat] ?? table?.revealed?.[seat];
       const position = seat === 0 ? 'left' : 'right';
       return <div key={seat} className={'seat ' + position}>
