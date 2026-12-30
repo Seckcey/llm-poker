@@ -198,17 +198,19 @@ button, select {
   position: absolute;
   inset: 0;
   --x: 24%;
+  --label-x: 31%;
   --chip-distance: 8cqi;
   pointer-events: none;
   z-index: 3;
 }
-.seat.right { --x: 76%; --chip-distance: -8cqi; }
+.seat.right { --x: 76%; --label-x: 69%; --chip-distance: -8cqi; }
 .seat-name, .visible-gesture, .player-thinking, .hole-cards, .chips, .chip-motion {
   position: absolute;
   left: var(--x);
   transform: translateX(-50%);
 }
 .seat-name {
+  left: var(--label-x);
   top: 16%;
   min-width: min(15.5cqi, 190px);
   max-width: 25cqi;
@@ -238,6 +240,7 @@ button, select {
   background: #ecd298;
 }
 .visible-gesture, .player-thinking {
+  left: var(--label-x);
   z-index: 3;
   top: 35%;
   text-align: center;
@@ -366,8 +369,8 @@ button, select {
   .layout { padding-inline: 8px; gap: 6px; }
   .arena { min-height: 316px; background-size: auto 100%; }
   .avatar { width: 40%; top: 14%; bottom: 24%; }
-  .seat { --x: 17.5%; }
-  .seat.right { --x: 82.5%; }
+  .seat { --x: 17.5%; --label-x: 17.5%; }
+  .seat.right { --x: 82.5%; --label-x: 82.5%; }
   .seat-name { top: 12%; max-width: 32cqi; min-width: 29cqi; padding-inline: 4px; }
   .pot-label { top: 40%; }
   .board { top: 53%; }

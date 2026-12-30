@@ -28,7 +28,7 @@ function Card({ card, down = false }) {
 }
 
 function Avatars({ event }) {
-  const actingAction = event?.action;
+  const actingAction = event?.kind === 'gesture' ? event.action : null;
   return [0, 1].map((seat) => {
     const gesture = actingAction?.seat === seat && poses[actingAction.gesture] ? actingAction.gesture : '';
     const style = (seat === 0 ? 'left' : 'right') + (gesture ? ' poses ' + gesture : '');
