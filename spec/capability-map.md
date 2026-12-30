@@ -6,7 +6,7 @@
 | model-players | Give each model its own view and validate its wager and gesture | poker-dealer |
 | spectator-table | Display the hand, model gestures and replays | model-players |
 | paired-benchmark | Repeat each deal with the seats swapped and score completed pairs | model-players |
-| lab-service | Run and verify the browser app and model workers on 8west-lab | spectator-table, paired-benchmark |
+| lab-service | Run and verify the browser app and dealer on 8west-lab | spectator-table, paired-benchmark |
 
 ## First release
 
@@ -16,8 +16,8 @@ The dealer is the only source of truth for cards and chips. Models choose a lega
 
 Use equal decision settings for both models and fixed-stack pairs. Rank by big blinds per 100 hands and show uncertainty and fault counts. A short demonstration is a playback test. Treat its ranking as provisional.
 
-The app will listen on port 3000 inside Docker, with 8west-lab publishing it to loopback port 14395. Model inference stays on its private Docker network. The user will configure the Cloudflare route.
+The app listens on port 3000 inside Docker, with 8west-lab publishing it to loopback port 14395. The player PC connects to the table over HTTPS and runs both models through a local Ollama process. The host does not run an inference worker.
 
 ## Verification
 
-Run `npm test` for hand settlement, private state, seat swapping and model response validation. Run `npm run build` for the browser bundle. Start Docker Compose with the two real model tags, complete a paired match, reopen a replay, and verify the origin from the VM.
+Run `npm test` for hand settlement, private state, seat swapping, model response validation and the PC connection. Run `npm run build` for the browser bundle. Start Docker Compose, pair a PC with the two real model tags, complete a paired match, reopen a replay, and verify the web service from the VM.

@@ -1,8 +1,8 @@
-import { performance } from 'node:perf_hooks';
 import { rankSeven } from './dealer.mjs';
 
 export const PROMPT_VERSION = 'model-poker-v2';
 export const TEMPERATURE = 0.2;
+export const MAX_MODEL_OUTPUT = 2048;
 export const GESTURES = Object.freeze({
   neutral: 'Holding still',
   glance: 'Checking cards',
@@ -88,63 +88,42 @@ function baseline(view) {
 
 export const BASELINE = Object.freeze({ id: 'baseline', label: 'Baseline bot', kind: 'baseline', digest: null });
 
+export function isLocalModelName(name) {
+  return typeof name === 'string' && /^[\w./:-]{1,100}$/.test(name) &&
+    name !== BASELINE.id && !/^cloud\//i.test(name) && !/cloud$/i.test(name);
+}
+
 export function expectedModels(value) {
   const names = [...new Set((value ?? 'qwen2.5:1.5b,llama3.2:1b').split(',').map((id) => id.trim()).filter(Boolean))];
-  if (names.length > 12 || names.some((name) => !/^[\w./:-]{1,100}$/.test(name) || name === BASELINE.id)) {
+  if (names.length > 12 || names.some((name) => !isLocalModelName(name))) {
     throw new Error('Invalid MODEL_TAGS configuration.');
   }
   return names;
 }
 
-export async function installedModels(baseUrl, names) {
-  try {
-    const result = await fetch(new URL('api/tags', baseUrl), { signal: AbortSignal.timeout(3000) });
-    if (!result.ok) return [];
-    const entries = (await result.json()).models;
-    return names.flatMap((name) => {
-      const entry = entries.find((item) => item.name === name);
-      return entry ? [{ id: name, label: name, kind: 'ollama', digest: entry.digest }] : [];
-    });
-  } catch {
-    return [];
-  }
+export function playBaseline(view) {
+  return { ...baseline(view), fault: null, ms: 0 };
 }
 
-export function createPlayerClient({ baseUrl, deadlineMs }) {
-  return async function decide(model, view, seed) {
-    const start = performance.now();
-    let fault = null;
-    if (model.kind === 'baseline') return { ...baseline(view), fault, ms: 0 };
-    const choices = legalChoices(view);
-    const { legal, ...table } = view;
-    try {
-      const result = await fetch(new URL('api/chat', baseUrl), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(deadlineMs),
-        body: JSON.stringify({
-          model: model.id,
-          messages: [
-            { role: 'system', content: instructions },
-            { role: 'user', content: JSON.stringify({ ...table, toCall: legal.toCall, actions: [...choices.keys()] }) },
-          ],
-          format: schemaFor(choices),
-          stream: false,
-          keep_alive: '15m',
-          options: { temperature: TEMPERATURE, seed, num_ctx: 4096, num_predict: 64, num_thread: 2 },
-        }),
-      });
-      if (!result.ok) throw new Error('provider-error');
-      const content = (await result.json()).message?.content ?? '';
-      return { ...parseAction(content, choices), fault, ms: Math.round(performance.now() - start) };
-    } catch (error) {
-      if (error.name === 'TimeoutError' || error.name === 'AbortError') fault = 'timeout';
-      else if (error instanceof SyntaxError || error.message.startsWith('invalid-')) fault = 'invalid-output';
-      else fault = 'provider-error';
-      return {
-        move: view.legal.moves.includes('check') ? 'check' : 'fold',
-        raiseTo: 0, gesture: 'neutral', fault, ms: Math.round(performance.now() - start),
-      };
-    }
+export function fallback(view, fault, ms) {
+  return {
+    move: view.legal.moves.includes('check') ? 'check' : 'fold',
+    raiseTo: 0, gesture: 'neutral', fault, ms,
+  };
+}
+
+export function decisionBody(modelId, view, seed) {
+  const choices = legalChoices(view);
+  const { legal, ...table } = view;
+  return {
+    model: modelId,
+    messages: [
+      { role: 'system', content: instructions },
+      { role: 'user', content: JSON.stringify({ ...table, toCall: legal.toCall, actions: [...choices.keys()] }) },
+    ],
+    format: schemaFor(choices),
+    stream: false,
+    keep_alive: '15m',
+    options: { temperature: TEMPERATURE, seed, num_ctx: 4096, num_predict: 64, num_thread: 2 },
   };
 }

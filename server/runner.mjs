@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { Dealer, BIG_BLIND, SMALL_BLIND, STARTING_STACK } from './dealer.mjs';
 import { GESTURES, PROMPT_VERSION, TEMPERATURE } from './players.mjs';
+import { RunnerUnavailable } from './pc-runner.mjs';
 import { summarize } from './stats.mjs';
 
 const blankTotals = () => [0, 1].map(() => ({
@@ -34,7 +35,7 @@ export class MatchRunner {
     this.providerStreak = [0, 0];
     this.seed = randomBytes(20).toString('hex');
     this.state = {
-      id: randomBytes(10).toString('hex'), players, mode, pairs,
+      id: randomBytes(10).toString('hex'), players, mode, pairs, inference: 'local-pc',
       startedAt: new Date().toISOString(), hand: 0,
     };
     this.archiveOnly = false;
@@ -92,6 +93,7 @@ export class MatchRunner {
       settings: {
         smallBlind: SMALL_BLIND, bigBlind: BIG_BLIND, startingStack: STARTING_STACK,
         promptVersion: PROMPT_VERSION, temperature: TEMPERATURE, decisionTimeoutMs: this.deadlineMs,
+        inference: 'local-pc', latency: 'controller round trip including local inference',
         ...(this.status === 'complete' ? { deckSeed: this.seed } : {}),
       },
       events: this.events,
@@ -126,6 +128,12 @@ export class MatchRunner {
         await pauseFor(this.delayMs);
       } while (this.running);
       if (this.status === 'complete' || this.status === 'error') await this.save();
+    } catch (error) {
+      if (!(error instanceof RunnerUnavailable)) throw error;
+      this.pause();
+      this.status = 'paused';
+      this.emit('notice', 'The player PC disconnected. Reconnect it and run the match to continue.');
+      await this.save();
     } finally {
       this.inFlight = false;
       this.running = false;

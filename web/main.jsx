@@ -103,18 +103,22 @@ function Benchmark({ summary, onExport }) {
     </p>
     {stats && <dl className="faults">{stats.rows.map((row, i) => <div key={i}>
       <dt>{summary.players[i].label}</dt>
-      <dd>{row.invalid} invalid · {row.timeouts} timeouts · {row.providerErrors} provider errors</dd>
+      <dd>{row.invalid} invalid · {row.timeouts} timeouts · {row.providerErrors} provider errors
+        {row.avgMs !== null && ' · ' + (row.avgMs / 1000).toFixed(1) + 's/decision'}
+      </dd>
     </div>)}</dl>}
     {summary && <button className="secondary small" onClick={onExport}>Export results</button>}
   </section>;
 }
 
-function MatchPanel({ catalog, onStart, authorized, onUnlock, onClose, busy, fault }) {
+function MatchPanel({ catalog, modelNames, pcOnline, onPair, onStart, authorized, onUnlock, onClose, busy, fault }) {
   const [first, setFirst] = useState('');
   const [second, setSecond] = useState('');
   const [key, setKey] = useState('');
   const [mode, setMode] = useState('tells');
   const [pairs, setPairs] = useState(2);
+  const [pair, setPair] = useState(null);
+  const [copied, setCopied] = useState('');
   const dialog = useRef(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
   const a = first || catalog[0]?.id || '';
@@ -128,6 +132,39 @@ function MatchPanel({ catalog, onStart, authorized, onUnlock, onClose, busy, fau
       <p className="note">The controller key is stored on the hosting VM.</p>
       <button className="primary" disabled={busy}>Unlock controls</button>
     </form> : <form onSubmit={(e) => { e.preventDefault(); onStart(a, b, mode, Number(pairs)); }}>
+      <section className="pc-controls" aria-label="Player PC">
+        <div className="pc-heading">
+          <h3>Player PC</h3>
+          <span className={pcOnline ? 'positive' : 'note'}>{pcOnline ? 'Connected' : 'Offline'}</span>
+        </div>
+        <p className="note">Start Ollama and the Model Poker connector on the same PC you’re watching from.</p>
+        <div className="pc-buttons">
+          <a href="/downloads/model-poker-runner.mjs" download>Download connector</a>
+          <button className="secondary small" type="button" disabled={busy} onClick={async () => {
+            const invitation = await onPair();
+            if (invitation) { setPair(invitation); setCopied(''); }
+          }}>{pcOnline ? 'Pair a different PC' : 'Get pairing code'}</button>
+        </div>
+        {pair && <div className="pc-pairing">
+          <p className="note">In PowerShell, run this from your Downloads folder with Node.js installed.</p>
+          <pre><code>{'node .\\model-poker-runner.mjs ' + window.location.origin}</code></pre>
+          <p className="note">Paste this one-time code into PowerShell when asked. It expires in five minutes.</p>
+          <div className="pc-code">
+            <code>{pair.code}</code>
+            <button className="quiet small" type="button" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(pair.code);
+                setCopied('Copied');
+              } catch {
+                setCopied('Select and copy the code.');
+              }
+            }}>Copy code</button>
+            <span className="note" role="status">{copied}</span>
+          </div>
+        </div>}
+        {modelNames.length > 0 && catalog.length < 3 &&
+          <p className="note">Configured models · {modelNames.join(', ')}</p>}
+      </section>
       <div className="form-grid">
         <label>First player<select value={a} onChange={(e) => setFirst(e.target.value)}>
           {catalog.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}
@@ -141,8 +178,8 @@ function MatchPanel({ catalog, onStart, authorized, onUnlock, onClose, busy, fau
         <label>Deal pairs<input type="number" min="1" max="50" required value={pairs} onChange={(e) => setPairs(e.target.value)} /></label>
       </div>
       <p className="note">Each deal is played in both seat assignments. In Poker + Tells, the models can observe each other’s gestures.</p>
-      {catalog.length < 2 && <p className="note">Waiting for playable models.</p>}
-      <button className="primary" disabled={!a || !b || a === b || busy}>Run match</button>
+      {pcOnline && catalog.length < 2 && <p className="note">Waiting for playable models.</p>}
+      <button className="primary" disabled={!pcOnline || !a || !b || a === b || busy}>Run match</button>
     </form>}
     {fault && <p className="notice" role="alert">{fault}</p>}
   </dialog>;
@@ -151,6 +188,8 @@ function MatchPanel({ catalog, onStart, authorized, onUnlock, onClose, busy, fau
 function App() {
   const [current, setCurrent] = useState(blank);
   const [catalog, setCatalog] = useState([]);
+  const [pcOnline, setPcOnline] = useState(false);
+  const [modelNames, setModelNames] = useState([]);
   const [archive, setArchive] = useState([]);
   const [selected, setSelected] = useState(null);
   const [saved, setSaved] = useState(null);
@@ -203,11 +242,17 @@ function App() {
       }
     }
     function updateCatalog() {
-      fetchJson('/api/models').then(({ models }) => { if (active) setCatalog(models); }).catch(() => {});
+      fetchJson('/api/models').then(({ models, pcOnline, configured }) => {
+        if (active) {
+          setCatalog(models);
+          setPcOnline(Boolean(pcOnline));
+          setModelNames(configured);
+        }
+      }).catch(() => { if (active) setPcOnline(false); });
     }
     poll();
     updateCatalog();
-    const repeat = setInterval(updateCatalog, 12000);
+    const repeat = setInterval(updateCatalog, 2500);
     fetchJson('/api/history').then(({ archive: rows }) => { if (active) setArchive(rows); }).catch(() => {});
     return () => { active = false; clearTimeout(timer); clearInterval(repeat); };
   }, []);
@@ -373,7 +418,8 @@ function App() {
         }} />
       </aside>
     </main>
-    {open && <MatchPanel catalog={catalog} authorized={authorized} onUnlock={unlock}
+    {open && <MatchPanel catalog={catalog} modelNames={modelNames} pcOnline={pcOnline}
+      authorized={authorized} onUnlock={unlock} onPair={() => send('pair-code')}
       onStart={(a, b, mode, pairs) => send('start', { players: [a, b], mode, pairs, run: true })}
       onClose={() => setOpen(false)} busy={busy} fault={fault} />}
   </div>;

@@ -354,6 +354,22 @@ button, select {
   padding: 7px 9px;
   cursor: text;
 }
+.pc-controls { display: grid; gap: 7px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.pc-heading, .pc-buttons, .pc-code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pc-heading h3 { margin: 0; font-size: 15px; }
+.pc-heading span { font-size: 13px; }
+.pc-buttons a { color: var(--gold); font-size: 13px; text-underline-offset: 3px; }
+.pc-pairing { display: grid; gap: 6px; }
+.pc-pairing pre {
+  margin: 2px 0;
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #0f141c;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.pc-code code { font-size: 12px; letter-spacing: .02em; }
 
 @media (max-width: 960px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
