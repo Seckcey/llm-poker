@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.control-key
+.env.*
+!.env.example
+test-results/
+playwright-report/
+data/
