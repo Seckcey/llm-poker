@@ -342,7 +342,7 @@ function App() {
             value={Math.max(0, activeFrame)} disabled={events.length < 2} onChange={(e) => {
               setReplay(true); setAutoReplay(false); setFrame(Number(e.target.value));
             }} />
-          <span className="frame-label">{Math.max(0, activeFrame + 1)} / {events.length}</span>
+          <span className="frame-label">{events.length ? activeFrame + 1 : 0} / {events.length}</span>
           {isReplay && <button className="quiet small" onClick={() => chooseMatch('')}>Return to table</button>}
         </div>
         <div className="replay-tools">

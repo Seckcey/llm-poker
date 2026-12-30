@@ -1,16 +1,18 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { Dealer } from '../server/dealer.mjs';
-import { parseAction } from '../server/players.mjs';
+import { legalChoices, parseAction } from '../server/players.mjs';
 import { MatchRunner } from '../server/runner.mjs';
 
 test('model JSON controls a whitelisted gesture and cannot bet outside the legal range', () => {
   const view = new Dealer({ seed: 'response', button: 0 }).playerView(0, false);
-  assert.deepEqual(parseAction('{"move":"raise","raiseTo":12,"gesture":"tap"}', view),
-    { move: 'raise', raiseTo: 12, gesture: 'tap' });
-  assert.throws(() => parseAction('{"move":"raise","raiseTo":400,"gesture":"tap"}', view), /invalid-bet/);
-  assert.throws(() => parseAction('{"move":"call","raiseTo":0,"gesture":"constructor"}', view), /invalid-response/);
-  assert.throws(() => parseAction('{"move":"check","raiseTo":0,"gesture":"tap"}', view), /invalid-response/);
+  const choices = legalChoices(view);
+  assert.deepEqual(parseAction('{"choice":"raise:4","gesture":"tap"}', choices),
+    { move: 'raise', raiseTo: 4, gesture: 'tap' });
+  assert.ok(choices.has('raise:200'));
+  assert.throws(() => parseAction('{"choice":"raise:400","gesture":"tap"}', choices), /invalid-response/);
+  assert.throws(() => parseAction('{"choice":"call","gesture":"constructor"}', choices), /invalid-response/);
+  assert.throws(() => parseAction('{"choice":"check","gesture":"tap"}', choices), /invalid-response/);
 });
 
 test('gestures take a separate spectator frame and are omitted from rival input in Poker mode', () => {

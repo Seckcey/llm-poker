@@ -59,6 +59,7 @@ Open `http://127.0.0.1:14395`. Use the value of `$env:CONTROL_KEY` privately to 
 
 - Each dealt hand starts at 200 chips per seat and blinds of 1/2. The exact deal is played twice with model seat assignments reversed. The button rotates across pairs. Matches support 1–50 pairs.
 - **Poker** gives each model its own hole cards, the board, public actions and legal choices. **Poker + Tells** also includes the opponent’s chosen gestures. Human spectators see gestures in either mode.
+- Both entrants use the same menu of legal wager sizes, including the minimum raise, up to three pot-based sizes, and all-in. This constrains the size choices while measuring each model’s own decisions.
 - Scores use the completed pairs only. Positive **bb/100** means net big blinds won per 100 hands. The approximate 95% interval uses variation across independent pairs. Small samples and degenerate samples can have no useful interval. A single match measures poker performance under the configured conditions.
 - An invalid, failed or timed-out response falls back to check when legal, otherwise fold. Faults and response times are recorded. Treat fault-heavy results accordingly.
 - Replays can reveal hole cards after both sides of a paired deal finish. A completed JSON export includes actions, gestures, match settings, model digests, hand-level results and the deal seed.

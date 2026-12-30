@@ -81,6 +81,8 @@ button, select {
 .video-column { display: grid; min-width: 0; gap: 8px; }
 .arena {
   position: relative;
+  width: 100%;
+  min-width: 0;
   min-height: 338px;
   aspect-ratio: 2.67;
   isolation: isolate;
@@ -182,7 +184,7 @@ button, select {
   top: 73%;
   white-space: normal;
   max-width: 82%;
-  min-width: max-content;
+  width: max-content;
   font-size: clamp(12px, 1.6cqi, 24px);
   padding: 5px 11px;
   color: #f0f4f9;
@@ -371,7 +373,7 @@ button, select {
   .board { top: 53%; }
   .hole-cards { top: 76%; }
   .chips { top: 68%; }
-  .ready-table, .hand-result { top: 89%; }
+  .ready-table, .hand-result { top: auto; bottom: 2%; }
   .visible-gesture, .player-thinking { top: 30%; max-width: 29cqi; overflow: hidden; text-overflow: ellipsis; }
   .transport { padding: 6px; flex-wrap: wrap; gap: 5px; }
   .transport select { min-width: 66px; font-size: 12px; padding-inline: 5px; }

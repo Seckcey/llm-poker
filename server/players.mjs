@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { rankSeven } from './dealer.mjs';
 
-export const PROMPT_VERSION = 'model-poker-v1';
+export const PROMPT_VERSION = 'model-poker-v2';
 export const TEMPERATURE = 0.2;
 export const GESTURES = Object.freeze({
   neutral: 'Holding still',
@@ -12,45 +12,48 @@ export const GESTURES = Object.freeze({
 });
 
 const instructions = [
-  'You control one player in heads-up no-limit Texas Hold’em. Maximize your net chips.',
-  'You see only your private cards and public facts. Card codes use T for ten, c clubs, d diamonds, h hearts, s spades.',
-  'Play a valid action from legal.moves and choose a physical gesture independently of your action.',
-  'For a bet or raise, raiseTo is your total wager for this street, including previously committed street chips.',
-  'Use a legal integer in legal.raise for a bet or raise. For every other move, set raiseTo to zero.',
-  'Use the gesture to act at the table, including to bluff or conceal a tell. Do not write dialogue or analysis.',
-  'Return only JSON with exactly the fields move, raiseTo, and gesture.',
+  'Play heads-up no-limit Texas Hold’em to maximize your chips.',
+  'T means ten. Suits are c, d, h, s.',
+  'Pick exactly one choice from actions. A number after bet or raise is the total wager this street.',
+  'Choose a gesture independently: neutral, glance at cards, tap the felt, count chips, or lean back.',
+  'Output only JSON with choice and gesture. Example: {"choice":"call","gesture":"lean"}.',
 ].join(' ');
 
-function schemaFor(view) {
+export function legalChoices(view) {
+  const choices = new Map();
+  for (const move of view.legal.moves) {
+    if (move === 'bet' || move === 'raise') {
+      const { minTo, maxTo } = view.legal.raise;
+      const high = Math.max(view.yourStreetBet, view.opponentStreetBet);
+      const sizes = [minTo, ...[0.5, 1, 2].map((fraction) =>
+        Math.max(minTo, Math.min(maxTo, high + Math.ceil((view.pot + view.legal.toCall) * fraction))),
+      ), maxTo];
+      for (const raiseTo of new Set(sizes)) choices.set(move + ':' + raiseTo, { move, raiseTo });
+    } else choices.set(move, { move, raiseTo: 0 });
+  }
+  return choices;
+}
+
+function schemaFor(choices) {
   return {
     type: 'object',
     properties: {
-      move: { enum: view.legal.moves },
-      raiseTo: { type: 'integer' },
-      gesture: { enum: Object.keys(GESTURES) },
+      choice: { type: 'string', enum: [...choices.keys()] },
+      gesture: { type: 'string', enum: Object.keys(GESTURES) },
     },
-    required: ['move', 'raiseTo', 'gesture'],
+    required: ['choice', 'gesture'],
     additionalProperties: false,
   };
 }
 
-export function parseAction(raw, view) {
+export function parseAction(raw, choices) {
   const action = JSON.parse(raw);
   if (!action || typeof action !== 'object' || Array.isArray(action) ||
-      Object.keys(action).length !== 3 || !view.legal.moves.includes(action.move) ||
-      typeof action.gesture !== 'string' || !Object.hasOwn(GESTURES, action.gesture) ||
-      !Number.isSafeInteger(action.raiseTo)) {
+      Object.keys(action).length !== 2 || !choices.has(action.choice) ||
+      typeof action.gesture !== 'string' || !Object.hasOwn(GESTURES, action.gesture)) {
     throw new Error('invalid-response');
   }
-  const { move, raiseTo, gesture } = action;
-  if (move === 'bet' || move === 'raise') {
-    if (raiseTo < view.legal.raise.minTo || raiseTo > view.legal.raise.maxTo) {
-      throw new Error('invalid-bet');
-    }
-  } else if (raiseTo !== 0) {
-    throw new Error('invalid-bet');
-  }
-  return { move, raiseTo, gesture };
+  return { ...choices.get(action.choice), gesture: action.gesture };
 }
 
 function baseline(view) {
@@ -110,6 +113,8 @@ export function createPlayerClient({ baseUrl, deadlineMs }) {
     const start = performance.now();
     let fault = null;
     if (model.kind === 'baseline') return { ...baseline(view), fault, ms: 0 };
+    const choices = legalChoices(view);
+    const { legal, ...table } = view;
     try {
       const result = await fetch(new URL('api/chat', baseUrl), {
         method: 'POST',
@@ -119,17 +124,17 @@ export function createPlayerClient({ baseUrl, deadlineMs }) {
           model: model.id,
           messages: [
             { role: 'system', content: instructions },
-            { role: 'user', content: JSON.stringify(view) },
+            { role: 'user', content: JSON.stringify({ ...table, toCall: legal.toCall, actions: [...choices.keys()] }) },
           ],
-          format: schemaFor(view),
+          format: schemaFor(choices),
           stream: false,
           keep_alive: '15m',
-          options: { temperature: TEMPERATURE, seed, num_ctx: 4096, num_predict: 110, num_thread: 2 },
+          options: { temperature: TEMPERATURE, seed, num_ctx: 4096, num_predict: 64, num_thread: 2 },
         }),
       });
       if (!result.ok) throw new Error('provider-error');
       const content = (await result.json()).message?.content ?? '';
-      return { ...parseAction(content, view), fault, ms: Math.round(performance.now() - start) };
+      return { ...parseAction(content, choices), fault, ms: Math.round(performance.now() - start) };
     } catch (error) {
       if (error.name === 'TimeoutError' || error.name === 'AbortError') fault = 'timeout';
       else if (error instanceof SyntaxError || error.message.startsWith('invalid-')) fault = 'invalid-output';
